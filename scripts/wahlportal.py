@@ -15,6 +15,8 @@ import json
 import os
 import re
 import ssl
+import time
+import urllib.error
 import sys
 import urllib.request
 from pathlib import Path
@@ -51,8 +53,15 @@ def fetch(url: str, encoding: str = "utf-8") -> str:
             ),
         },
     )
-    with urllib.request.urlopen(req, timeout=30, context=SSL_CTX) as r:
-        return r.read().decode(encoding)
+    last: Exception | None = None
+    for attempt in range(3):  # transient timeouts failed the weekly check once
+        try:
+            with urllib.request.urlopen(req, timeout=60, context=SSL_CTX) as r:
+                return r.read().decode(encoding)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            last = exc
+            time.sleep(5 * (attempt + 1))
+    raise last  # type: ignore[misc]
 
 
 def clean(s: str) -> str:
